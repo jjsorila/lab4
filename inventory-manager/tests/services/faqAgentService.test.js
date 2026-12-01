@@ -173,3 +173,9 @@ it('preserves complete numbered instructions for procedures', async () => {
   const content = '1. Choose a game.\n2. Pay the deposit.\n3. Bring your receipt.';
   expect(focusFaqMatches([{ source: 'order.md', heading: 'Ordering', content }], 'How do I order a game?')[0].content).toBe(content);
 });
+
+it('keeps preorder requirements available for how-to questions', async () => {
+  const { focusFaqMatches } = await import('../../src/services/faqAgent/grounding.js');
+  const content = 'Pre-orders are open for confirmed upcoming titles.\nA $10 refundable deposit reserves a physical copy for release-day pickup, or pay in full for launch-day shipping.\nPre-orders can be canceled up to 48 hours before release.';
+  expect(focusFaqMatches([{ source: 'ordering.md', heading: 'Preorders', content }], 'How do I preorder a game online?')[0].content).toBe(content);
+});

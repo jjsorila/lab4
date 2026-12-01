@@ -4,15 +4,16 @@ export const policyLines = (content) => content.split(/\r?\n/).map((line) => lin
 export function focusFaqMatches(matches, question) {
   // Keep complete policy lines so qualifications stay attached to each rule.
   const tokens = tokenizeFaq(question);
+  const procedure = /\bhow\s+(?:(?:do|can|should|would)\s+(?:I|we|you)|to)\b/i.test(question);
   const ranked = matches.map((match) => {
-    if (/^\s*\d+\.\s/m.test(match.content)) return { match, score: 0 };
     const lines = policyLines(match.content);
     const scores = lines.map((line) => {
       const words = new Set(tokenizeFaq(line));
       return tokens.filter((token) => words.has(token)).length;
     });
     const score = Math.max(0, ...scores);
-    return { match: { ...match, content: score ? lines.filter((_, index) => scores[index] === score).join('\n') : match.content }, score };
+    const keepProcedure = procedure || /^\s*\d+\.\s/m.test(match.content);
+    return { match: { ...match, content: score && !keepProcedure ? lines.filter((_, index) => scores[index] === score).join('\n') : match.content }, score };
   });
   const best = Math.max(0, ...ranked.map(({ score }) => score));
   // Preserve separate policy topics for compound requests and complete procedures.
