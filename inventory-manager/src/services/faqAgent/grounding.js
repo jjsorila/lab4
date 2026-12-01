@@ -1,6 +1,24 @@
 import { tokenizeFaq } from '../faqDocumentService.js';
 const normalize = (value) => value.normalize('NFKC').toLowerCase().replace(/[\u2010-\u2015]/g, '-').replace(/\s+/g, ' ').trim();
 export const policyLines = (content) => content.split(/\r?\n/).map((line) => line.replace(/^\s*(?:[-*]|\d+\.)\s+/, '').trim()).filter(Boolean);
+export function focusFaqMatches(matches, question) {
+  // Keep complete policy lines so qualifications stay attached to each rule.
+  const tokens = tokenizeFaq(question);
+  const ranked = matches.map((match) => {
+    if (/^\s*\d+\.\s/m.test(match.content)) return { match, score: 0 };
+    const lines = policyLines(match.content);
+    const scores = lines.map((line) => {
+      const words = new Set(tokenizeFaq(line));
+      return tokens.filter((token) => words.has(token)).length;
+    });
+    const score = Math.max(0, ...scores);
+    return { match: { ...match, content: score ? lines.filter((_, index) => scores[index] === score).join('\n') : match.content }, score };
+  });
+  const best = Math.max(0, ...ranked.map(({ score }) => score));
+  // Preserve separate policy topics for compound requests and complete procedures.
+  const compound = /\band\b|[?;].+\w/i.test(question);
+  return ranked.filter(({ score, match }) => compound || !best || score === best || /^\s*\d+\.\s/m.test(match.content)).map(({ match }) => match);
+}
 const figures = (text) => [...text.matchAll(/\$?\d+(?:[.:]\d+)?/g)].map(([value]) => value);
 const units = (text) => [...text.matchAll(/\d+(?:\.\d+)?[ -]*(?:business\s+)?(day|hour|minute|week|month)s?\b|\d{1,2}:\d{2}\s*(AM|PM)\b/gi)].map((match) => (match[1] || match[2]).toLowerCase());
 const negative = /\b(not|cannot|can't|aren['’]t|isn['’]t|non-refundable|nonrefundable|never)\b/i;
@@ -20,9 +38,10 @@ export function renderFaqAnswer(raw, matches, { incomplete = false } = {}) {
   const selected = [];
   let verified = false;
   const fallback = () => {
-    const excerpt = verified ? formatPolicy([...new Set(selected.map(({ quote }) => quote))]) : faqExcerpt(matches);
+    const excerpt = verified ? formatPolicy([...new Set(selected.map(({ quote }) => quote))])
+      : [...new Set(matches.map((match) => faqExcerpt([match])))].join('\n\n');
     const warning = incomplete || value?.incomplete === true ? `\n\n${FAQ_PARTIAL}` : '';
-    return { reply: excerpt + warning, sources: sourcesFor(verified ? selected : matches.slice(0, 1)), usedFallback: true };
+    return { reply: excerpt + warning, sources: sourcesFor(verified ? selected : matches), usedFallback: true };
   };
   try { value = JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')); } catch { return fallback(); }
   if (!value || typeof value.answer !== 'string' || value.answer.length > 4000 || !Array.isArray(value.evidence) || !value.evidence.length || value.evidence.length > 8) return fallback();

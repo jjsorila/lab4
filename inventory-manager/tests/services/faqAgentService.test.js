@@ -151,3 +151,25 @@ it('keeps documented procedure steps readable without source labels on model fai
   expect(result.reply).toBe('1. Choose a game.\n2. Select pickup or delivery.');
   expect(result.sources).toEqual([{ source: 'orders.md', heading: 'Ordering' }]);
 });
+
+it('keeps opened-game fallback focused while preserving its complete exception', async () => {
+  const { focusFaqMatches } = await import('../../src/services/faqAgent/grounding.js');
+  const opened = 'Opened physical games are non-refundable unless the disc is defective, in which case we provide a free replacement of the same title within 30 days.';
+  const selected = focusFaqMatches([{ source: 'returns.md', heading: 'Returns', content: quote + '\n' + opened }], 'Can I return an opened game?');
+  const result = renderFaqAnswer('invalid JSON', selected);
+  expect(result.reply).toBe(opened);
+  expect(result.reply).not.toContain('14 days');
+});
+
+it('selects a shipping method without unrelated pickup or express terms', async () => {
+  const { focusFaqMatches } = await import('../../src/services/faqAgent/grounding.js');
+  const standard = 'Standard Shipping takes 2–4 business days (free on orders over $50).';
+  const selected = focusFaqMatches([{ source: 'shipping.md', heading: 'Shipping', content: standard + '\nExpress delivery is available before 2:00 PM.\nPickup requires government ID.' }], 'How long does standard shipping take?');
+  expect(renderFaqAnswer('', selected).reply).toBe(standard);
+});
+
+it('preserves complete numbered instructions for procedures', async () => {
+  const { focusFaqMatches } = await import('../../src/services/faqAgent/grounding.js');
+  const content = '1. Choose a game.\n2. Pay the deposit.\n3. Bring your receipt.';
+  expect(focusFaqMatches([{ source: 'order.md', heading: 'Ordering', content }], 'How do I order a game?')[0].content).toBe(content);
+});

@@ -1,7 +1,7 @@
 import { createGuardrailsService } from '../guardrails.js';
 import { createAgentRunnerService } from '../agentRunner.js';
 import { buildFaqSystemPrompt } from './prompt.js';
-import { faqSearchQuery, renderFaqAnswer } from './grounding.js';
+import { faqSearchQuery, renderFaqAnswer, focusFaqMatches } from './grounding.js';
 import { hasFaqIntent } from '../routerAgent/routing.js';
 
 export const FAQ_NOT_FOUND = "I can't confirm that policy. Please check with the store team.";
@@ -22,14 +22,14 @@ export function createFaqAgentService({ ollamaService, agentRunner, tools, model
       const groundedTools = { ...tools, handlers: { search_faq_docs: async () => {
         signal?.throwIfAborted();
         const result = await tools.handlers.search_faq_docs({ query: searchQuery });
-        matches = result.matches || [];
+        matches = focusFaqMatches(result.matches || [], searchQuery);
         // Check explicit policy subquestions too: one supported part must not hide an undocumented topic.
         const parts = input.split(/\band\b|[?;]/i).map((part) => part.trim()).filter(Boolean);
         if (result.found && parts.length > 1) for (const part of parts.filter(hasFaqIntent)) {
           signal?.throwIfAborted();
           if (!(await tools.handlers.search_faq_docs({ query: part })).found) incomplete = true;
         }
-        return { ...result, incomplete };
+        return { ...result, matches, incomplete };
       } } };
       // The only FAQ tool is mandatory: execute it through the unchanged runner without asking a model to select it.
       const required = { function: { name: 'search_faq_docs', arguments: { query: searchQuery } } };
