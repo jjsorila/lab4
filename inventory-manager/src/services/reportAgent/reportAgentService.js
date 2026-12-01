@@ -12,6 +12,35 @@ function parsePlan(content) {
   return plan;
 }
 
+const smallNumbers = 'zero one two three four five six seven eight nine ten'.split(' ');
+const quantity = '(\\d+|' + smallNumbers.join('|') + ')';
+const upperBound = new RegExp('\\b(?:at most ' + quantity + ' (?:units?|copies)|' + quantity + '(?: (?:units?|copies))? or (?:fewer|less))\\b', 'i');
+
+function applyStockFilter(plan, input) {
+  // Anchor the filter to the games being selected when a supplier is also mentioned.
+  const supplier = /\b(?:suppliers?|vendors?)\b/i.exec(input);
+  let inventory = input;
+  if (supplier) {
+    const afterSupplier = input.slice(supplier.index + supplier[0].length);
+    const target = /\bfor ((?:our |the )?(?:[\w-]+ ){0,3}(?:games|titles|items|products)\b.*)/i.exec(afterSupplier);
+    inventory = target?.[1] ?? input.slice(0, supplier.index);
+  }
+  const bound = upperBound.exec(inventory);
+  const soldOut = /\b(?:sold[ -]out|out[ -]of[ -]stock)\b/i.test(inventory);
+  const low = /\b(?:low(?:[ -](?:in )?stocks?)?|running low)\b/i.test(inventory);
+  if (bound) {
+    const value = (bound[1] ?? bound[2]).toLowerCase();
+    const threshold = smallNumbers.includes(value) ? smallNumbers.indexOf(value) : Number(value);
+    if (Number.isSafeInteger(threshold)) {
+      const positive = /\b(?:still in stock|excluding (?:sold[ -]out|zero))\b/i.test(inventory);
+      return { ...plan, threshold, inventoryScope: positive ? 'low_stock' : 'low_and_out_of_stock' };
+    }
+  }
+  if (soldOut) return { ...plan, inventoryScope: low ? 'low_and_out_of_stock' : 'out_of_stock' };
+  if (low && plan.inventoryScope !== 'summary') return { ...plan, inventoryScope: 'low_stock' };
+  return plan;
+}
+
 function selectProducts(products, { inventoryScope, threshold }) {
   if (inventoryScope === 'all') return products;
   return products.filter((product) => {
@@ -47,6 +76,7 @@ export function createReportAgentService({ ollamaService, inventoryClient, suppl
         signal?.throwIfAborted();
       }
       if (!plan) return result('Which inventory items should I include, and what would you like to compare?');
+      plan = applyStockFilter(plan, input);
       await status(inventoryAgent);
       toolsUsed.push('list_inventory');
       const products = await inventoryClient.list(signal);
@@ -77,7 +107,8 @@ export function createReportAgentService({ ollamaService, inventoryClient, suppl
             { role: 'user', content: JSON.stringify({ request: input, lines }) }
           ], 0.25);
           signal?.throwIfAborted();
-          if (verifyReport(answer.content, lines)) return result(answer.content.trim());
+          if (verifyReport(answer.content, lines)) return result(answer.content.trim().split(/\r?\n/).filter((line) => line.trim())
+            .map((line) => '- ' + line.trim().replace(/^[-*] /, '')).join('\n'));
         } catch {
           signal?.throwIfAborted();
         }

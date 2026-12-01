@@ -32,12 +32,12 @@ describe('Report Agent', () => {
       ollamaService: { chat: vi.fn() }
     });
     const stages = [];
-    const result = await router.handleQuery('Which games are low in stock, and which suppliers can restock each one the fastest?', [], {
+    const result = await router.handleQuery('Which games are low in stock, and who can restock each one the fastest?', [], {
       onStatus: ({ agent }) => stages.push(agent)
     });
     expect(stages).toEqual(['Router Agent', 'Report Agent', 'Inventory Agent', 'Supplier Agent', 'Report Agent']);
     expect(list.mock.invocationCallOrder[0]).toBeLessThan(listSupplierInventories.mock.invocationCallOrder[0]);
-    expect(result.reply).toContain('Vanguard and Nexus');
+    expect(result.reply).toContain('Fastest: Vanguard and Nexus');
     expect(result.reply).not.toMatch(/Apex|99/);
     expect(chat.mock.calls.map(([call]) => call.temperature)).toEqual([0, 0.25]);
   });
@@ -45,7 +45,7 @@ describe('Report Agent', () => {
     const { agent, listSupplierInventories } = setup({ supplierMetric: 'cheapest' });
     listSupplierInventories.mockResolvedValue({ suppliers: [offer('Apex', 0, 10), offer('Nexus', 25, 46.5), { supplier: 'Vanguard', reachable: false }] });
     const { reply } = await agent.handleQuery('Give me a cheapest restock report', []);
-    expect(reply).toContain('Nexus ($46.50');
+    expect(reply).toContain('Lowest price: Nexus ($46.50');
     expect(reply).toContain('Could not check Vanguard');
     expect(reply).not.toContain('Apex');
   });
@@ -66,5 +66,42 @@ describe('Report Agent', () => {
     expect(verifyReport('- Game 1: 2 units\n- Game 2: 5 units', ['Game 2: 5 units', 'Game 1: 2 units'])).toBe(true);
     expect(verifyReport('Game 1: 5 units\nGame 2: 2 units', ['Game 1: 2 units', 'Game 2: 5 units'])).toBe(false);
     expect(verifyReport(undefined, ['Game 1: 2 units'])).toBe(false);
+  });
+});
+
+describe('explicit store stock filters', () => {
+  it.each([
+    ['Which supplier is cheapest for games we sold out of?', [0]],
+    ['Report out-of-stock games', [0]],
+    ['Report low or sold out games', [0, 1, 5]],
+    ['Report low-stock games', [1, 5]],
+    ['Inventory report: which games have five units or fewer?', [0, 1, 5]],
+    ['Report games with 5 or less', [0, 1, 5]],
+    ['Report games still in stock with at most 5 units', [1, 5]],
+    ['Report all games, even if suppliers are sold out', [0, 1, 5, 6]]
+  ])('filters %s', async (query, expected) => {
+    const { agent, list } = setup({ inventoryScope: 'all', supplierMetric: 'none' });
+    list.mockResolvedValue([0, 1, 5, 6].map(stock => ({ name: 'Item' + stock, stock, lowStockThreshold: 5 })));
+    const { reply } = await agent.handleQuery(query, []);
+    expect([...reply.matchAll(/Item(\d+)/g)].map(match => Number(match[1]))).toEqual(expected);
+  });
+});
+
+describe('dependent report routing', () => {
+  it.each([
+    'Which games are low in stock, and who can deliver each one fastest?',
+    'Which games are sold out, and who has the lowest in-stock price for each?',
+    'Which games have five copies or fewer, and which supplier has the most copies of each?'
+  ])('routes the original request intact: %s', async query => {
+    const handleQuery = vi.fn().mockResolvedValue({ reply: 'Verified report', toolsUsed: [] });
+    const chat = vi.fn();
+    const router = createRouterAgentService({
+      model: 'router', ollamaService: { chat },
+      agentRegistry: { delegate_to_report_agent: { id: 'report_agent', name: 'Report Agent', model: 'granite', handleQuery } }
+    });
+    const result = await router.handleQuery(query, []);
+    expect(result.routesUsed).toEqual(['delegate_to_report_agent']);
+    expect(handleQuery.mock.calls[0][0]).toBe(query);
+    expect(chat).not.toHaveBeenCalled();
   });
 });

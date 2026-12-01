@@ -28,8 +28,8 @@ export function createRouterAgentService({ ollamaService, agentRegistry, supplie
       const reportRoute = createRouteCalls('report', agentRegistry, input)[0];
       const reportIntent = reportRoute && !needsFaq && (
         /\b(?:restock plan|inventory report|stock report|restock report)\b/i.test(input)
-        || (/\b(?:low[ -](?:in )?stocks?|running low|out of stock|sold out)\b/i.test(input)
-          && /\b(?:report|supplier\w*|vendors?|wholesale|deliver\w*)\b/i.test(input))
+        || (/\b(?:low[ -](?:in )?stocks?|running low|out of stock|sold out|(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten) (?:copies|units)(?: or (?:fewer|less))?)\b/i.test(input)
+          && /\b(?:report|supplier\w*|vendors?|wholesale|deliver\w*|restock\w*|lowest in[ -]stock price)\b/i.test(input))
       );
       const message = reportIntent ? { tool_calls: [reportRoute] } : await ollamaService.chat({
         modelOverride: currentModel, signal, tools: createRouterTools({ agentRegistry }),

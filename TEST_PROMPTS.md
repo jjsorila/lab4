@@ -1,5 +1,21 @@
 # Manual verification
 
+## Lab 4 report and routing checks
+
+Run `npm start` and ask each question in a fresh chat. Watch the status badge after Router and compare the final reply with the expected facts. A check passes when both the route and the facts match. Accept equivalent wording. The counts below assume the default seeded inventory and supplier catalogs. If your data has changed, compare the reply with your current records.
+
+| Ask the portal | Expected route after Router | Expected answer |
+| --- | --- | --- |
+| Which games are low in stock, and who can restock each one the fastest? | Report → Inventory → Supplier → Report | GTA 6 has 3 left. Vanguard Wholesale and Nexus Distribution tie at 1 estimated day. Rainbow Six has 5 left. Apex Supply and Vanguard Wholesale tie at 2 estimated days. |
+| For each game we’re sold out of, who has it in stock at the lowest price per unit? | Report → Inventory → Supplier → Report | Call of Duty is sold out at the store. Nexus Distribution has the lowest in-stock wholesale quote at $44 per unit. |
+| Give me an inventory report for games with five units or fewer, including sold-out titles. | Report → Inventory → Report | GTA 6 has 3, Rainbow Six has 5, and Call of Duty has 0. Supplier is skipped. |
+| How many copies of GTA 6 do we have? | Inventory | The store has 3 copies. |
+| Which supplier can deliver GTA 6 fastest? | Supplier | Vanguard Wholesale and Nexus Distribution tie at 1 estimated day. |
+| What is your return policy for sealed games? | FAQ | Sealed games can be returned within 14 days with a receipt. |
+| How many copies of GTA 6 do we have, and how do I preorder it online? | Inventory + FAQ in parallel | The store has 3 copies. The reply also gives the online preorder steps from the current FAQ. |
+
+The two fastest-delivery questions exercise different routes. Naming GTA 6 gives Supplier everything it needs for a lookup. Asking about “games we’re low on” requires Report to get the list from Inventory before comparing suppliers.
+
 ## Lab 3 FAQ and hybrid checks
 
 Start with `npm start`; existing supplier catalogs and inventory remain in use.
