@@ -163,7 +163,7 @@ it('keeps opened-game fallback focused while preserving its complete exception',
 
 it('selects a shipping method without unrelated pickup or express terms', async () => {
   const { focusFaqMatches } = await import('../../src/services/faqAgent/grounding.js');
-  const standard = 'Standard Shipping takes 2–4 business days (free on orders over $50).';
+  const standard = 'Standard Shipping takes 2ï¿½4 business days (free on orders over $50).';
   const selected = focusFaqMatches([{ source: 'shipping.md', heading: 'Shipping', content: standard + '\nExpress delivery is available before 2:00 PM.\nPickup requires government ID.' }], 'How long does standard shipping take?');
   expect(renderFaqAnswer('', selected).reply).toBe(standard);
 });
@@ -177,5 +177,20 @@ it('preserves complete numbered instructions for procedures', async () => {
 it('keeps preorder requirements available for how-to questions', async () => {
   const { focusFaqMatches } = await import('../../src/services/faqAgent/grounding.js');
   const content = 'Pre-orders are open for confirmed upcoming titles.\nA $10 refundable deposit reserves a physical copy for release-day pickup, or pay in full for launch-day shipping.\nPre-orders can be canceled up to 48 hours before release.';
-  expect(focusFaqMatches([{ source: 'ordering.md', heading: 'Preorders', content }], 'How do I preorder a game online?')[0].content).toBe(content);
+  expect(focusFaqMatches([{ source: 'ordering.md', heading: 'Preorders', content }], 'How do I preorder a game online?')[0].content).toBe(content.split('\n').slice(0, 2).join('\n'));
+});
+
+it('keeps a preorder how-to answer separate from regular checkout and unasked cancellation terms', async () => {
+  const { focusFaqMatches } = await import('../../src/services/faqAgent/grounding.js');
+  const matches = [
+    { source: 'ordering.md', heading: 'How to Order Online', content: '1. Verify it is in stock.\n2. Complete payment.' },
+    { source: 'ordering.md', heading: 'Pre-Ordering Upcoming Releases', content: 'Pre-orders are open for confirmed upcoming titles.\nA $10 refundable deposit reserves a physical copy for release-day pickup, or pay in full for launch-day shipping.\nPre-orders can be canceled up to 48 hours before release.' }
+  ];
+  const focused = focusFaqMatches(matches, 'How do I preorder a game online?');
+  const fallback = renderFaqAnswer('', focused);
+  expect(fallback.reply).toContain('$10 refundable deposit');
+  expect(fallback.reply).toContain('confirmed upcoming titles');
+  expect(fallback.reply).not.toMatch(/Verify it is in stock|48 hours/);
+  expect(focused).toHaveLength(1);
+  expect(focusFaqMatches(matches, 'What is the preorder cancellation deadline?')[0].content).toContain('48 hours');
 });

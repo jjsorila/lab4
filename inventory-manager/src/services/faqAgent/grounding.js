@@ -4,6 +4,19 @@ export const policyLines = (content) => content.split(/\r?\n/).map((line) => lin
 export function focusFaqMatches(matches, question) {
   // Keep complete policy lines so qualifications stay attached to each rule.
   const tokens = tokenizeFaq(question);
+  const preorder = /\bpre[ -]?order\w*/i.test(question);
+  if (preorder && !/\band\b|[?;].+\w/i.test(question)) {
+    const specific = matches.filter(({ heading }) => /\bpre[ -]?order\w*/i.test(heading));
+    if (specific.length) {
+      return specific.map((match) => ({
+        ...match,
+        content: policyLines(match.content).filter((line) =>
+          !/\b(?:cancel\w*|modif\w*)\b/i.test(line)
+          || /\b(?:cancel\w*|modif\w*|cutoff|deadline)\b/i.test(question)
+        ).join('\n')
+      }));
+    }
+  }
   const procedure = /\bhow\s+(?:(?:do|can|should|would)\s+(?:I|we|you)|to)\b/i.test(question);
   const ranked = matches.map((match) => {
     const lines = policyLines(match.content);
