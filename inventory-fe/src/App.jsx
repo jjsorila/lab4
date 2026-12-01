@@ -83,7 +83,6 @@ export default function App() {
       <div className="brand"><Mark /><div><h1>Inventory Portal</h1><p>Game Store Stock Assistant</p></div></div>
       <div className="connection" title={connected ? configLabel : 'Start the local services to connect'}>
         <span aria-live="polite" className={`status ${busy ? 'active' : ''} ${!connected ? 'offline' : ''}`}><span className="status-dot" />{busy ? status.label : connected ? 'Ready' : 'Offline'}</span>
-        <span className="model-label">{connected ? configLabel : 'Waiting for connection'}</span>
       </div>
     </header>
     <section className={`feed ${messages.length ? '' : 'empty-feed'}`} aria-label="Conversation" aria-busy={busy}>
