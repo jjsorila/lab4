@@ -12,14 +12,18 @@ import { createRouterAgentService } from './services/routerAgent/routerAgentServ
 import { createFaqDocumentService } from './services/faqDocumentService.js';
 import { createFaqTools } from './tools/faqTools.js';
 import { createFaqAgentService } from './services/faqAgent/faqAgentService.js';
+import { createReportAgentService } from './services/reportAgent/reportAgentService.js';
 const ollamaService = createOllamaService();
 const agentRunner = createAgentRunnerService({ ollamaService });
 const suppliers = createSupplierConfig();
 const supplierNames = suppliers.map((supplier) => supplier.name);
-const inventoryAgent = createInventoryAgentService({ agentRunner, tools: createInventoryTools({ inventoryClient: createInventoryClientService() }) });
-const supplierAgent = createSupplierAgentService({ ollamaService, supplierNames, tools: createSupplierTools({ supplierClient: createSupplierClientService({ suppliers }) }) });
+const inventoryClient = createInventoryClientService();
+const supplierClient = createSupplierClientService({ suppliers });
+const inventoryAgent = createInventoryAgentService({ agentRunner, tools: createInventoryTools({ inventoryClient }) });
+const supplierAgent = createSupplierAgentService({ ollamaService, supplierNames, tools: createSupplierTools({ supplierClient }) });
 const faqAgent = createFaqAgentService({ ollamaService, tools: createFaqTools({ faqDocumentService: createFaqDocumentService() }) });
-const agentRegistry = { delegate_to_inventory_agent: inventoryAgent, delegate_to_supplier_agent: supplierAgent, delegate_to_faq_agent: faqAgent };
+const reportAgent = createReportAgentService({ ollamaService, inventoryClient, supplierClient, inventoryAgent, supplierAgent });
+const agentRegistry = { delegate_to_report_agent: reportAgent, delegate_to_inventory_agent: inventoryAgent, delegate_to_supplier_agent: supplierAgent, delegate_to_faq_agent: faqAgent };
 const routerAgent = createRouterAgentService({ ollamaService, agentRegistry, supplierNames,
   onWorkerError: (worker, error) => console.error(`${worker.name} request failed: ${error.message}`)
 });

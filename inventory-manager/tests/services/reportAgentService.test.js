@@ -1,0 +1,70 @@
+﻿import { describe, expect, it, vi } from 'vitest';
+import { createReportAgentService } from '../../src/services/reportAgent/reportAgentService.js';
+import { createRouterAgentService } from '../../src/services/routerAgent/routerAgentService.js';
+import { verifyReport } from '../../src/services/reportAgent/reportGrounding.js';
+
+const inventory = { name: 'Inventory Agent', model: 'inventory' };
+const supplier = { name: 'Supplier Agent', model: 'supplier' };
+const offer = (supplier, stock, wholesalePrice) => ({
+  supplier, reachable: true, products: [{ sku: 'GAME-GTA6', stock, wholesalePrice, leadTimeDays: 1 }]
+});
+
+function setup({ inventoryScope = 'low_stock', supplierMetric = 'fastest', threshold = null } = {}) {
+  const chat = vi.fn()
+    .mockResolvedValueOnce({ content: JSON.stringify({ inventoryScope, supplierMetric, threshold }) })
+    .mockResolvedValue({ content: 'Guaranteed delivery in 99 days.' });
+  const list = vi.fn().mockResolvedValue([{ sku: 'GAME-GTA6', name: 'GTA 6', stock: 3, lowStockThreshold: 5 }]);
+  const listSupplierInventories = vi.fn().mockResolvedValue({
+    suppliers: [offer('Apex', 0, 10), offer('Vanguard', 15, 50), offer('Nexus', 25, 46.5)]
+  });
+  const agent = createReportAgentService({
+    ollamaService: { chat }, inventoryClient: { list }, supplierClient: { listSupplierInventories },
+    inventoryAgent: inventory, supplierAgent: supplier, env: {}
+  });
+  return { agent, chat, list, listSupplierInventories };
+}
+
+describe('Report Agent', () => {
+  it('runs the dependency through the Router, preserves ties and falls back on unsupported claims', async () => {
+    const { agent, list, listSupplierInventories, chat } = setup();
+    const router = createRouterAgentService({
+      model: 'router', agentRegistry: { delegate_to_report_agent: agent },
+      ollamaService: { chat: vi.fn() }
+    });
+    const stages = [];
+    const result = await router.handleQuery('Which games are low in stock, and which suppliers can restock each one the fastest?', [], {
+      onStatus: ({ agent }) => stages.push(agent)
+    });
+    expect(stages).toEqual(['Router Agent', 'Report Agent', 'Inventory Agent', 'Supplier Agent', 'Report Agent']);
+    expect(list.mock.invocationCallOrder[0]).toBeLessThan(listSupplierInventories.mock.invocationCallOrder[0]);
+    expect(result.reply).toContain('Vanguard and Nexus');
+    expect(result.reply).not.toMatch(/Apex|99/);
+    expect(chat.mock.calls.map(([call]) => call.temperature)).toEqual([0, 0.25]);
+  });
+  it('selects cheapest available offers and qualifies outages', async () => {
+    const { agent, listSupplierInventories } = setup({ supplierMetric: 'cheapest' });
+    listSupplierInventories.mockResolvedValue({ suppliers: [offer('Apex', 0, 10), offer('Nexus', 25, 46.5), { supplier: 'Vanguard', reachable: false }] });
+    const { reply } = await agent.handleQuery('Give me a cheapest restock report', []);
+    expect(reply).toContain('Nexus ($46.50');
+    expect(reply).toContain('Could not check Vanguard');
+    expect(reply).not.toContain('Apex');
+  });
+  it.each([{ threshold: 2 }, { supplierMetric: 'none' }, { inventoryScope: 'summary', supplierMetric: 'none' }])('skips supplier work for %j', async (plan) => {
+    const { agent, listSupplierInventories } = setup(plan);
+    await agent.handleQuery('Give me an inventory report', []);
+    expect(listSupplierInventories).not.toHaveBeenCalled();
+  });
+  it('safely handles malformed and invalid plans', async () => {
+    for (const content of ['{', 'null', '{"inventoryScope":"low_stock","supplierMetric":"fastest","threshold":-1}']) {
+      const { agent, chat, list } = setup();
+      chat.mockReset().mockResolvedValue({ content });
+      expect((await agent.handleQuery('Give me a report', [])).reply).toContain('Which inventory');
+      expect(list).not.toHaveBeenCalled();
+    }
+  });
+  it('verifies associations and all required lines', () => {
+    expect(verifyReport('- Game 1: 2 units\n- Game 2: 5 units', ['Game 2: 5 units', 'Game 1: 2 units'])).toBe(true);
+    expect(verifyReport('Game 1: 5 units\nGame 2: 2 units', ['Game 1: 2 units', 'Game 2: 5 units'])).toBe(false);
+    expect(verifyReport(undefined, ['Game 1: 2 units'])).toBe(false);
+  });
+});

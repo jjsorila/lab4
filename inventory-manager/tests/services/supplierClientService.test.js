@@ -11,7 +11,7 @@ function setup(a = [product()], b = [product('GTA', 'GTA 6', 9, 49.9, 1)]) {
 describe('supplier client', () => {
   it('builds configurable supplier metadata and permits factory defaults', () => {
     expect(createSupplierConfig({})[0]).toMatchObject({ name: 'Apex Supply', url: 'http://localhost:4003' });
-    expect(createSupplierConfig({ SUPPLIER_APEX_NAME: 'Renamed', SUPPLIER_APEX_URL: 'http://renamed', SUPPLIER_VANGUARD_NAME: 'Other', SUPPLIER_VANGUARD_URL: 'http://other' }).map((s) => s.name)).toEqual(['Renamed', 'Other']);
+    expect(createSupplierConfig({ SUPPLIER_APEX_NAME: 'Renamed', SUPPLIER_APEX_URL: 'http://renamed', SUPPLIER_VANGUARD_NAME: 'Other', SUPPLIER_VANGUARD_URL: 'http://other' }).map((s) => s.name)).toEqual(['Renamed', 'Other', 'Nexus Distribution']);
     expect(createSupplierClientService()).toHaveProperty('compareSupplierStocks');
     expect(() => createSupplierClientService({ suppliers: [] })).toThrow('at least one');
   });

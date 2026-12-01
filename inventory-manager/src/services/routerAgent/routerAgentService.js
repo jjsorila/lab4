@@ -25,14 +25,20 @@ export function createRouterAgentService({ ollamaService, agentRegistry, supplie
       if (inferredRoute === 'policy' && !Object.values(agentRegistry).some((worker) => registryRole(worker) === 'faq')) {
         return resultFor('Store policies are within the portal’s scope, but no policy source is configured in this lab. I can verify inventory, wholesale prices, and supplier lead times.');
       }
-      const message = await ollamaService.chat({
+      const reportRoute = createRouteCalls('report', agentRegistry, input)[0];
+      const reportIntent = reportRoute && !needsFaq && (
+        /\b(?:restock plan|inventory report|stock report|restock report)\b/i.test(input)
+        || (/\b(?:low[ -](?:in )?stocks?|running low|out of stock|sold out)\b/i.test(input)
+          && /\b(?:report|supplier\w*|vendors?|wholesale|deliver\w*)\b/i.test(input))
+      );
+      const message = reportIntent ? { tool_calls: [reportRoute] } : await ollamaService.chat({
         modelOverride: currentModel, signal, tools: createRouterTools({ agentRegistry }),
         messages: [{ role: 'system', content: buildRouterSystemPrompt(supplierNames) }, ...cleanHistory, { role: 'user', content: input }]
       });
       let calls = message.tool_calls;
       if (!Array.isArray(calls) || !calls.length) {
         const decision = extractRouteDecision(message.content, Object.values(agentRegistry).map(registryRole));
-        const route = needsFaq ? (inferredRoute === 'policy' || !inferredRoute ? 'faq' : inferredRoute) : ['supplier', 'both'].includes(inferredRoute) ? inferredRoute : decision?.route && decision.route !== 'none' ? decision.route : inferredRoute;
+        const route = decision?.route === 'report' && !needsFaq ? 'report' : needsFaq ? (inferredRoute === 'policy' || !inferredRoute ? 'faq' : inferredRoute) : ['supplier', 'both'].includes(inferredRoute) ? inferredRoute : decision?.route && decision.route !== 'none' ? decision.route : inferredRoute;
         calls = createRouteCalls(route, agentRegistry, input);
         if (!calls.length) return resultFor(inferredRoute ? fallback : 'I can help with game inventory and suppliers. Please ask about stock, prices, comparisons, or delivery times.');
       }
@@ -55,12 +61,18 @@ export function createRouterAgentService({ ollamaService, agentRegistry, supplie
       }
       // Supplier intent outranks even a syntactically valid but incorrect model delegation.
       // Preserve the user's title instead of trusting a rewritten catalog/list subquery.
-      if (inferredRoute === 'supplier') {
+      const isReport = !needsFaq && (reportIntent || routes.has(reportRoute?.function.name));
+      if (isReport) {
+        const name = reportRoute.function.name;
+        routes.clear();
+        routes.set(name, { name, worker: agentRegistry[name], query: input });
+      }
+      if (!isReport && inferredRoute === 'supplier') {
         routes.clear();
         for (const call of createRouteCalls('supplier', agentRegistry, input)) routes.set(call.function.name, { name: call.function.name, worker: agentRegistry[call.function.name], query: input });
         if (!routes.size) return resultFor(fallback);
       }
-      if (inferredRoute === 'both') for (const call of createRouteCalls('both', agentRegistry, input)) {
+      if (!isReport && inferredRoute === 'both') for (const call of createRouteCalls('both', agentRegistry, input)) {
         const name = call.function.name;
         if (!routes.has(name) || registryRole(agentRegistry[name]) === 'supplier') routes.set(name, { name, worker: agentRegistry[name], query: input });
       }
@@ -78,11 +90,11 @@ export function createRouterAgentService({ ollamaService, agentRegistry, supplie
       const uniqueModels = [...new Set(workers.map((worker) => worker.model))];
       const workerNames = workers.map((worker) => worker.name).join(' + ');
       const label = uniqueModels.length === 1 ? `${workerNames} - ${uniqueModels[0]}` : workers.map((worker) => `${worker.name} (${worker.model})`).join(' + ');
-      await onStatus({ state: 'active', agent: workerNames, model: uniqueModels.join(', '), label });
+      if (!isReport) await onStatus({ state: 'active', agent: workerNames, model: uniqueModels.join(', '), label });
       const results = await Promise.all(selected.map(async ({ worker, query: workerQuery }) => {
         try {
           // The router owns the status label. Concurrent workers never overwrite it.
-          return await worker.handleQuery(workerQuery, cleanHistory, { onTool, signal });
+          return await worker.handleQuery(workerQuery, cleanHistory, { onTool, signal, ...(isReport ? { onStatus } : {}) });
         } catch (error) {
           signal?.throwIfAborted();
           onWorkerError(worker, error);

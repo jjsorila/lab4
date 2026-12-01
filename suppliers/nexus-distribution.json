@@ -1,0 +1,44 @@
+{
+  "products": [
+    {
+      "id": 1,
+      "sku": "GAME-GTA6",
+      "name": "GTA 6",
+      "stock": 25,
+      "wholesalePrice": 46.5,
+      "leadTimeDays": 1
+    },
+    {
+      "id": 2,
+      "sku": "GAME-ELDEN",
+      "name": "Elden Ring",
+      "stock": 50,
+      "wholesalePrice": 37.99,
+      "leadTimeDays": 3
+    },
+    {
+      "id": 3,
+      "sku": "GAME-HOGWARTS",
+      "name": "Hogwarts Legacy",
+      "stock": 18,
+      "wholesalePrice": 31.5,
+      "leadTimeDays": 2
+    },
+    {
+      "id": 4,
+      "sku": "GAME-R6",
+      "name": "Rainbow Six",
+      "stock": 0,
+      "wholesalePrice": 17.5,
+      "leadTimeDays": 1
+    },
+    {
+      "id": 5,
+      "sku": "GAME-COD",
+      "name": "Call of Duty",
+      "stock": 35,
+      "wholesalePrice": 44,
+      "leadTimeDays": 2
+    }
+  ]
+}

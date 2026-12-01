@@ -20,6 +20,7 @@ const processes = [
   { cwd: `${root}/inventory-be`, args: watchedBackend },
   { cwd: root, args: ['--env-file=.env', 'scripts/start-supplier.js', 'apex'], optional: true },
   { cwd: root, args: ['--env-file=.env', 'scripts/start-supplier.js', 'vanguard'], optional: true },
+  { cwd: root, args: ['--env-file=.env', 'scripts/start-supplier.js', 'nexus'], optional: true },
   { cwd: `${root}/inventory-manager`, args: watchedBackend },
   { cwd: `${root}/inventory-fe`, args: ['--env-file=../.env', '--run', 'dev'] }
 ];
