@@ -37,7 +37,7 @@ describe('Report Agent', () => {
     });
     expect(stages).toEqual(['Router Agent', 'Report Agent', 'Inventory Agent', 'Supplier Agent', 'Report Agent']);
     expect(list.mock.invocationCallOrder[0]).toBeLessThan(listSupplierInventories.mock.invocationCallOrder[0]);
-    expect(result.reply).toContain('Fastest: Vanguard and Nexus');
+    expect(result.reply).toContain('Vanguard and Nexus tie for fastest');
     expect(result.reply).not.toMatch(/Apex|99/);
     expect(chat.mock.calls.map(([call]) => call.temperature)).toEqual([0, 0.25]);
   });
@@ -45,7 +45,7 @@ describe('Report Agent', () => {
     const { agent, listSupplierInventories } = setup({ supplierMetric: 'cheapest' });
     listSupplierInventories.mockResolvedValue({ suppliers: [offer('Apex', 0, 10), offer('Nexus', 25, 46.5), { supplier: 'Vanguard', reachable: false }] });
     const { reply } = await agent.handleQuery('Give me a cheapest restock report', []);
-    expect(reply).toContain('Lowest price: Nexus ($46.50');
+    expect(reply).toContain('Nexus has the lowest wholesale price at $46.50');
     expect(reply).toContain('Could not check Vanguard');
     expect(reply).not.toContain('Apex');
   });
@@ -103,5 +103,20 @@ describe('dependent report routing', () => {
     expect(result.routesUsed).toEqual(['delegate_to_report_agent']);
     expect(handleQuery.mock.calls[0][0]).toBe(query);
     expect(chat).not.toHaveBeenCalled();
+  });
+});
+
+describe('current request metric overrides history', () => {
+  it.each([
+    ['Which games are sold out, and who has the lowest in-stock price for each?', 'lowest wholesale price', /Fastest:/],
+    ['Which games have five copies or fewer, and which supplier has the most copies of each?', 'the most available', /Fastest:/]
+  ])('uses the latest comparison for %s', async (query, label, forbidden) => {
+    const { agent, list } = setup({ inventoryScope: 'all', supplierMetric: 'fastest' });
+    list.mockResolvedValue([{ sku: 'GAME-GTA6', name: 'GTA 6', stock: 0, lowStockThreshold: 5 }]);
+    const result = await agent.handleQuery(query, [{ role: 'user', content: 'Which low-stock games can be delivered fastest?' }]);
+    {
+      expect(result.reply).toContain(label);
+      expect(result.reply).not.toMatch(forbidden);
+    }
   });
 });

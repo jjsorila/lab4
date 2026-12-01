@@ -11,7 +11,7 @@ export function formatNamedSupplierReply(executed) {
     if (result.metric) facts.push(`the requested ${metrics[result.metric]} leader is ${result.metricLeader || 'not computed (no eligible supplier or incomplete data)'}`);
     return facts;
   });
-  return clauses.length ? `${clauses.join('; ')}.` : '';
+  return clauses.length ? `${clauses.join('.\n\n')}.` : '';
 }
 function productLine(item) {
   return `- ${item.name}: ${item.stock} units${item.stock === 0 ? ' (Out of Stock)' : ''}; wholesale ${money(item.wholesalePrice)}; lead time ${item.leadTimeDays} days.`;

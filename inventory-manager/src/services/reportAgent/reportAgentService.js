@@ -77,6 +77,14 @@ export function createReportAgentService({ ollamaService, inventoryClient, suppl
       }
       if (!plan) return result('Which inventory items should I include, and what would you like to compare?');
       plan = applyStockFilter(plan, input);
+      // Explicit comparisons in the current request override earlier conversation topics.
+      if (/\b(?:lowest|cheapest|least expensive)\b.*\b(?:price|cost|quote)\b|\bcheapest\b/i.test(input)) {
+        plan.supplierMetric = 'cheapest';
+      } else if (/\b(?:most|highest|largest)\b.*\b(?:copies|units|stock|quantity)\b/i.test(input)) {
+        plan.supplierMetric = 'highest_stock';
+      } else if (/\b(?:fastest|soonest|quickly|quickest)\b/i.test(input)) {
+        plan.supplierMetric = 'fastest';
+      }
       await status(inventoryAgent);
       toolsUsed.push('list_inventory');
       const products = await inventoryClient.list(signal);
