@@ -4,6 +4,16 @@ import { productLine, verifyReport } from './reportGrounding.js';
 
 const scopes = ['low_stock', 'out_of_stock', 'low_and_out_of_stock', 'all', 'summary'];
 const metrics = ['fastest', 'cheapest', 'highest_stock', 'all', 'none'];
+const planSchema = {
+  type: 'object',
+  properties: {
+    inventoryScope: { type: 'string', enum: scopes },
+    supplierMetric: { type: 'string', enum: metrics },
+    threshold: { type: ['integer', 'null'], minimum: 0 }
+  },
+  required: ['inventoryScope', 'supplierMetric', 'threshold'],
+  additionalProperties: false
+};
 
 function parsePlan(content) {
   const plan = JSON.parse(content);
@@ -49,7 +59,7 @@ function selectProducts(products, { inventoryScope, threshold }) {
   });
 }
 
-export function createReportAgentService({ ollamaService, inventoryClient, supplierClient, inventoryAgent, supplierAgent, env = process.env }) {
+export function createReportAgentService({ ollamaService, inventoryAgent, supplierAgent, env = process.env }) {
   const guardrails = createGuardrailsService();
   const agent = {
     id: 'report_agent',
@@ -70,10 +80,14 @@ export function createReportAgentService({ ollamaService, inventoryClient, suppl
           { role: 'system', content: planningPrompt },
           ...guardrails.sanitizeHistory(history).filter(({ role }) => role === 'user'),
           { role: 'user', content: input }
-        ], 0, 'json');
+        ], 0, planSchema);
         plan = parsePlan(answer.content);
       } catch {
         signal?.throwIfAborted();
+      }
+      if (!plan && /\binventory report\b/i.test(input) && upperBound.test(input)
+        && !/\b(?:supplier\w*|vendors?|wholesale|deliver\w*|restock\w*)\b/i.test(input)) {
+        plan = { inventoryScope: 'low_and_out_of_stock', supplierMetric: 'none' };
       }
       if (!plan) return result('Which inventory items should I include, and what would you like to compare?');
       plan = applyStockFilter(plan, input);
@@ -87,7 +101,7 @@ export function createReportAgentService({ ollamaService, inventoryClient, suppl
       }
       await status(inventoryAgent);
       toolsUsed.push('list_inventory');
-      const products = await inventoryClient.list(signal);
+      const products = await inventoryAgent.getReportProducts(signal);
       signal?.throwIfAborted();
       const { supplierMetric, inventoryScope } = plan;
       const selected = selectProducts(products, plan);
@@ -100,7 +114,7 @@ export function createReportAgentService({ ollamaService, inventoryClient, suppl
       if (supplierMetric !== 'none') {
         await status(supplierAgent);
         toolsUsed.push('list_supplier_inventories');
-        ({ suppliers } = await supplierClient.listSupplierInventories(undefined, signal));
+        ({ suppliers } = await supplierAgent.getReportOffers(signal));
         signal?.throwIfAborted();
       }
       const lines = selected.map((product) => productLine(product, suppliers, supplierMetric));

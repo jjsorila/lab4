@@ -18,8 +18,8 @@ function setup({ inventoryScope = 'low_stock', supplierMetric = 'fastest', thres
     suppliers: [offer('Apex', 0, 10), offer('Vanguard', 15, 50), offer('Nexus', 25, 46.5)]
   });
   const agent = createReportAgentService({
-    ollamaService: { chat }, inventoryClient: { list }, supplierClient: { listSupplierInventories },
-    inventoryAgent: inventory, supplierAgent: supplier, env: {}
+    ollamaService: { chat },
+    inventoryAgent: { ...inventory, getReportProducts: list }, supplierAgent: { ...supplier, getReportOffers: signal => listSupplierInventories(undefined, signal) }, env: {}
   });
   return { agent, chat, list, listSupplierInventories };
 }
@@ -119,4 +119,14 @@ describe('current request metric overrides history', () => {
       expect(result.reply).not.toMatch(forbidden);
     }
   });
+});
+
+it('recovers an explicit inventory-only threshold when planning returns invalid fields', async () => {
+  const { agent, chat, listSupplierInventories } = setup();
+  chat.mockReset().mockResolvedValue({ content: '{"inventoryScope":"five_or_fewer","supplierMetric":"inventory"}' });
+  const result = await agent.handleQuery('Give me an inventory report showing games with five units or fewer, including sold-out titles. How many units do we have of each?', []);
+  expect(result.reply).toContain('GTA 6');
+  expect(result.toolsUsed).toEqual(['list_inventory']);
+  expect(listSupplierInventories).not.toHaveBeenCalled();
+  expect(chat.mock.calls[0][0].format.required).toContain('supplierMetric');
 });

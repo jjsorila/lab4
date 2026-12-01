@@ -4,9 +4,10 @@ import { formatSupplierReply, formatNamedSupplierReply } from './formatReply.js'
 import { createAgentRunnerService } from '../agentRunner.js';
 import { requestedSupplierProduct, scopeSupplierResults } from './queryScope.js';
 import { renderSupplierPhrasing } from './phrasing.js';
-export function createSupplierAgentService({ agentRunner, ollamaService, tools, supplierNames = [], model, env = process.env, guardrails = createGuardrailsService() }) {
+export function createSupplierAgentService({ agentRunner, ollamaService, tools, supplierClient, supplierNames = [], model, env = process.env, guardrails = createGuardrailsService() }) {
   return {
     id: 'supplier_agent', name: 'Supplier Agent',
+    getReportOffers(signal) { return supplierClient.listSupplierInventories(undefined, signal); },
     get model() { return model || env.SUPPLIER_MODEL; },
     async handleQuery(query, history, { onStatus = () => {}, onTool, signal } = {}) {
       const input = guardrails.validateInput(query);

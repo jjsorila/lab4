@@ -2,9 +2,10 @@ import { createGuardrailsService } from '../guardrails.js';
 import { buildInventorySystemPrompt } from './prompt.js';
 import { formatInventoryReply, requiredStatusCalls } from './formatReply.js';
 import { requestedSupplierProduct as requestedProduct } from '../supplierAgent/queryScope.js';
-export function createInventoryAgentService({ agentRunner, tools, model, env = process.env, guardrails = createGuardrailsService() }) {
+export function createInventoryAgentService({ agentRunner, tools, inventoryClient, model, env = process.env, guardrails = createGuardrailsService() }) {
   return {
     id: 'inventory_agent', name: 'Inventory Agent',
+    getReportProducts(signal) { return inventoryClient.list(signal); },
     get model() { return model || env.INVENTORY_MODEL; },
     async handleQuery(query, history, { onStatus = () => {}, onTool, signal } = {}) {
       const input = guardrails.validateInput(query);
